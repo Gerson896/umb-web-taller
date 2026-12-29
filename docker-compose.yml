@@ -1,0 +1,25 @@
+# API y base de datos para desarrollo local: docker compose up --build
+services:
+  api:
+    build: .
+    ports: ["8080:80"]
+    environment:
+      DATABASE_URL: postgres://tareas:tareas@db:5432/tareas
+      CORS_ORIGIN: http://localhost:3000
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tareas
+      POSTGRES_PASSWORD: tareas
+      POSTGRES_DB: tareas
+    volumes:
+      - datos:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tareas"]
+      interval: 3s
+      retries: 10
+volumes:
+  datos:

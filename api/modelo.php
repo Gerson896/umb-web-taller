@@ -1,52 +1,63 @@
 <?php
+// Consultas sobre la tabla tareas.
+
 require_once __DIR__ . '/db.php';
 
-// CREATE
-function crearTarea($titulo) {
-    $pdo = getPDO();
-    $sql = "INSERT INTO public.tareas (titulo) VALUES (:titulo) RETURNING id, titulo, completada, created_at";
-    $stmt = $pdo->prepare($sql);
+const COLUMNAS = 'id, titulo, completada, created_at';
+
+function crearTarea(string $titulo): array
+{
+    $stmt = getPDO()->prepare('INSERT INTO tareas (titulo) VALUES (:titulo) RETURNING ' . COLUMNAS);
     $stmt->execute([':titulo' => $titulo]);
+
     return $stmt->fetch();
 }
 
-// READ ALL
-function obtenerTareas() {
-    $pdo = getPDO();
-    $sql = "SELECT id, titulo, completada, created_at FROM public.tareas ORDER BY id DESC";
-    $stmt = $pdo->query($sql);
-    return $stmt->fetchAll();
+function obtenerTareas(): array
+{
+    return getPDO()->query('SELECT ' . COLUMNAS . ' FROM tareas ORDER BY id DESC')->fetchAll();
 }
 
-// READ ONE
-function obtenerTarea($id) {
-    $pdo = getPDO();
-    $sql = "SELECT id, titulo, completada, created_at FROM public.tareas WHERE id = :id";
-    $stmt = $pdo->prepare($sql);
+function obtenerTarea(int $id): array|false
+{
+    $stmt = getPDO()->prepare('SELECT ' . COLUMNAS . ' FROM tareas WHERE id = :id');
     $stmt->execute([':id' => $id]);
+
     return $stmt->fetch();
 }
 
-// UPDATE (toggle completada / update titulo)
-function actualizarTarea($id, $titulo = null, $completada = null) {
-    $pdo = getPDO();
-    $parts = [];
-    $params = [':id' => $id];
-    if ($titulo !== null) { $parts[] = "titulo = :titulo"; $params[':titulo'] = $titulo; }
-    if ($completada !== null) { $parts[] = "completada = :completada"; $params[':completada'] = $completada; }
+/** Los campos en null no se modifican. */
+function actualizarTarea(int $id, ?string $titulo, ?bool $completada): array|false
+{
+    $cambios = [];
+    if ($titulo !== null) {
+        $cambios[] = 'titulo = :titulo';
+    }
+    if ($completada !== null) {
+        $cambios[] = 'completada = :completada';
+    }
+    if (!$cambios) {
+        return obtenerTarea($id);
+    }
 
-    if (empty($parts)) return obtenerTarea($id);
+    $stmt = getPDO()->prepare('UPDATE tareas SET ' . implode(', ', $cambios) . ' WHERE id = :id RETURNING ' . COLUMNAS);
+    $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+    if ($titulo !== null) {
+        $stmt->bindValue(':titulo', $titulo);
+    }
+    if ($completada !== null) {
+        // Con execute([...]) false se envía como '' y PostgreSQL lo rechaza
+        $stmt->bindValue(':completada', $completada, PDO::PARAM_BOOL);
+    }
+    $stmt->execute();
 
-    $sql = "UPDATE public.tareas SET " . implode(', ', $parts) . " WHERE id = :id RETURNING id, titulo, completada, created_at";
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
     return $stmt->fetch();
 }
 
-// DELETE
-function eliminarTarea($id) {
-    $pdo = getPDO();
-    $sql = "DELETE FROM public.tareas WHERE id = :id";
-    $stmt = $pdo->prepare($sql);
-    return $stmt->execute([':id' => $id]);
+function eliminarTarea(int $id): bool
+{
+    $stmt = getPDO()->prepare('DELETE FROM tareas WHERE id = :id');
+    $stmt->execute([':id' => $id]);
+
+    return $stmt->rowCount() > 0;
 }
